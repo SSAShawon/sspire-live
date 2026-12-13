@@ -1,0 +1,6 @@
+{
+  "name": "SSPIRE — Architectural 3D Masterplan",
+  "description": "Interactive 3D commercial architectural model and interior visualization of SSPIRE, a luxury futuristic gaming lounge, esports arena, and dining destination.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

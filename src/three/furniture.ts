@@ -293,13 +293,16 @@ export function createRacingSimulator(mats: SspireMaterials): THREE.Group {
     sim.add(makeBox(0.06, 0.68, 0.06, mats.darkSteel, rx, 0.44, -0.26));
   }
   sim.add(makeBox(0.68, 0.06, 0.08, mats.darkSteel, 0, 0.76, -0.26));
-  // Wheelbase + shaft + GT steering wheel
+  // Wheelbase + shaft + animated GT steering wheel group
   sim.add(makeBox(0.15, 0.15, 0.22, mats.matteBlackPlastic, 0, 0.84, -0.24));
+  const wheelAssembly = new THREE.Group();
+  wheelAssembly.name = 'sim-wheel';
+  wheelAssembly.position.set(0, 0.85, -0.08);
+  wheelAssembly.rotation.x = -0.18;
   const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 10, 22), mats.chairLeather);
-  wheel.position.set(0, 0.85, -0.08);
-  wheel.rotation.x = -0.18;
-  sim.add(wheel);
-  sim.add(makeBox(0.24, 0.045, 0.02, mats.ledCyan, 0, 0.85, -0.08, false, false));
+  wheelAssembly.add(wheel);
+  wheelAssembly.add(makeBox(0.24, 0.045, 0.02, mats.ledCyan, 0, 0, 0, false, false));
+  sim.add(wheelAssembly);
 
   // 6. Sequential Gear Shifter Pod (right side rail)
   sim.add(makeBox(0.06, 0.4, 0.06, mats.darkSteel, 0.35, 0.34, 0.12));
@@ -550,12 +553,20 @@ export function createSspireFitGym(mats: SspireMaterials): THREE.Group {
   gym.add(vent);
 
   // 3. Two Commercial Treadmills (facing North -Z toward mirror)
-  for (const tx of [0.92, 1.9]) {
+  [0.92, 1.9].forEach((tx, idx) => {
     const tm = new THREE.Group();
+    tm.name = `gym-treadmill-${idx + 1}`;
     tm.position.set(tx, 0, -0.5);
     // Running deck & belt
     tm.add(makeBox(0.76, 0.14, 1.56, mats.darkSteel, 0, 0.09, 0.06));
     tm.add(makeBox(0.58, 0.025, 1.42, mats.matteBlackPlastic, 0, 0.17, 0.08));
+    // Animated belt marker slats
+    const beltGroup = new THREE.Group();
+    beltGroup.name = `gym-treadmill-belt-${idx + 1}`;
+    for (let bz = -0.45; bz <= 0.6; bz += 0.35) {
+      beltGroup.add(makeBox(0.54, 0.004, 0.03, mats.darkSteel, 0, 0.184, bz, false, false));
+    }
+    tm.add(beltGroup);
     tm.add(makeBox(0.78, 0.015, 0.03, mats.ledCyan, 0, 0.165, 0.82, false, false));
     // Motor hood
     tm.add(makeBox(0.74, 0.22, 0.36, mats.exteriorFacadeDark, 0, 0.19, -0.58));
@@ -574,10 +585,11 @@ export function createSspireFitGym(mats: SspireMaterials): THREE.Group {
     display.rotation.x = -0.45;
     tm.add(display);
     gym.add(tm);
-  }
+  });
 
   // 4. One Commercial Exercise Bike (South-East corner, facing West -X)
   const bike = new THREE.Group();
+  bike.name = 'gym-bike-1';
   bike.position.set(1.62, 0, 1.06);
   bike.rotation.y = Math.PI / 2;
   // Base stabilizers
@@ -586,6 +598,7 @@ export function createSspireFitGym(mats: SspireMaterials): THREE.Group {
   bike.add(makeBox(0.14, 0.06, 0.88, mats.darkSteel, 0, 0.06, 0));
   // Flywheel disc & frame spine
   const flywheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 20), mats.brushedMetal);
+  flywheel.name = 'gym-bike-flywheel';
   flywheel.rotation.z = Math.PI / 2;
   flywheel.position.set(0, 0.36, -0.28);
   bike.add(flywheel);
@@ -645,12 +658,15 @@ export function createSspireFitGym(mats: SspireMaterials): THREE.Group {
 
   // 7. Compact Multi-Functional Strength / Cable Training Rig (North-West corner, facing South +Z)
   const rig = new THREE.Group();
+  rig.name = 'gym-strength-rig';
   rig.position.set(-1.78, 0, -0.78);
   // Base frame + twin weight-stack columns + top pull-up crossbar
   rig.add(makeBox(1.1, 0.05, 0.92, mats.darkSteel, 0, 0.025, 0));
   for (const cx of [-0.46, 0.46]) {
     rig.add(makeBox(0.14, 2.08, 0.22, mats.darkSteel, cx, 1.04, -0.28));
-    rig.add(makeBox(0.09, 1.15, 0.16, mats.matteBlackPlastic, cx, 0.72, -0.28));
+    const stack = makeBox(0.09, 1.15, 0.16, mats.matteBlackPlastic, cx, 0.72, -0.28);
+    stack.name = 'gym-cable-stack';
+    rig.add(stack);
     // Vertical guide rail + pulley carriage
     rig.add(makeBox(0.05, 1.98, 0.05, mats.stainlessSteel, cx, 1.02, 0.24));
     rig.add(makeBox(0.09, 0.14, 0.09, mats.ledCyan, cx, 1.25, 0.24, false, false));
@@ -660,6 +676,7 @@ export function createSspireFitGym(mats: SspireMaterials): THREE.Group {
   // Top pull-up arch bar
   rig.add(makeBox(1.06, 0.07, 0.08, mats.darkSteel, 0, 2.06, 0.24));
   const pullBar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.96, 10), mats.stainlessSteel);
+  pullBar.name = 'gym-cable-bar';
   pullBar.rotation.z = Math.PI / 2;
   pullBar.position.set(0, 2.12, 0.36);
   rig.add(pullBar);

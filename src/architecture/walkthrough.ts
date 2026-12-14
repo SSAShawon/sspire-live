@@ -202,7 +202,9 @@ function addPartitionWithDoor(
 /**
  * Generates exact 2D obstacle & wall bounding boxes matching building.ts and furniture.ts.
  */
-export function buildWalkthroughColliders(): AABB2D[] {
+export function buildWalkthroughColliders(
+  closedDoorIds?: ReadonlySet<string>
+): AABB2D[] {
   const boxes: AABB2D[] = [];
   const extT = BUILDING_DIMENSIONS.exteriorWallThickness;
   const intT = BUILDING_DIMENSIONS.interiorWallThickness;
@@ -252,6 +254,28 @@ export function buildWalkthroughColliders(): AABB2D[] {
 
   addPartitionWithDoor(boxes, 12.6, 0.5, 12.6, 2.05, intT, 0.52, 0.92, 'kitchen-west');
   addPartitionWithDoor(boxes, 12.6, 2.05, 17.6, 2.05, intT, 0.88, 0.9, 'kitchen-passthrough');
+
+  // Closed door colliders (when a user closes an interior room door via E)
+  if (closedDoorIds && closedDoorIds.size > 0) {
+    const doorRects: Record<string, [number, number, number, number]> = {
+      'door-room01': [-10.05, 0.72, -8.09, 0.88],
+      'door-room02': [-1.68, -2.09, -1.52, -0.6],
+      'door-room03': [1.32, -9.6, 1.48, -8.0],
+      'door-room04': [1.32, -1.87, 1.48, -0.47],
+      'door-room05': [6.98, 0.72, 8.48, 0.88],
+      'door-gym': [12.52, -0.84, 12.68, 0.21],
+      'door-kitchen': [12.52, 0.85, 12.68, 1.76],
+      'door-storage': [12.52, -4.65, 12.68, -3.55],
+      'door-office': [12.52, -8.0, 12.68, -7.0],
+      'door-restrooms': [12.52, -11.45, 12.68, -10.35],
+    };
+    for (const id of closedDoorIds) {
+      const r = doorRects[id];
+      if (r) {
+        boxes.push({ xMin: r[0], zMin: r[1], xMax: r[2], zMax: r[3], label: id });
+      }
+    }
+  }
 
   // Dining / Reception Acoustic Glass Screen
   addWallBox(boxes, 5.6, 4.4, 5.6, 8.8, 0.08, 'dining-glass-buffer');

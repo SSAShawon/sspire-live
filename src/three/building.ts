@@ -10,6 +10,7 @@ import {
   getRoom04RacingPlacements,
   getRoom05VRPlacement,
 } from '../architecture/blueprint';
+import { getDoorSpecs, getLightZoneSpecs } from '../simulation/catalog';
 import { SspireMaterials } from './materials';
 import {
   createCoffeeTable,
@@ -26,12 +27,34 @@ import {
   createVRRoomSetup,
 } from './furniture';
 
+export interface DoorRig {
+  id: string;
+  pivot: THREE.Group;
+  closedAngle: number;
+  openAngle: number;
+  currentAngle: number;
+  isOpen: boolean;
+}
+
+export interface LightSwitchRig {
+  id: string;
+  ledMesh: THREE.Mesh;
+}
+
 export interface BuiltArchitecture {
   root: THREE.Group;
   exteriorShellGroup: THREE.Group;
   ceilingGroup: THREE.Group;
+  interiorsGroup: THREE.Group;
   zoneHitboxes: THREE.Mesh[];
   zoneHighlightMesh: THREE.Mesh;
+  doorRigs: DoorRig[];
+  switchRigs: LightSwitchRig[];
+  simWheels: THREE.Object3D[];
+  gymBelts: THREE.Object3D[];
+  gymBikeFlywheel: THREE.Object3D | null;
+  gymCableBar: THREE.Object3D | null;
+  gymCableStacks: THREE.Object3D[];
   dispose: () => void;
 }
 
@@ -637,12 +660,15 @@ export function buildSspireArchitecture(mats: SspireMaterials): BuiltArchitectur
     interiorsGroup.add(pod);
   }
 
-  // F) Room 04 — Racing Simulator Room (EXACTLY 2 Racing Simulators)
+  // F) Racing Simulators (EXACTLY 2 Racing Simulators)
+  const simWheels: THREE.Object3D[] = [];
   for (const simCfg of getRoom04RacingPlacements()) {
     const sim = createRacingSimulator(mats);
     sim.position.set(simCfg.x, 0.03, simCfg.z);
     sim.rotation.y = simCfg.rotationY;
     interiorsGroup.add(sim);
+    const wheelObj = sim.getObjectByName('sim-wheel');
+    if (wheelObj) simWheels.push(wheelObj);
   }
 
   // G) Room 05 — VR Experience Room (EXACTLY 1 VR Setup)
@@ -667,6 +693,17 @@ export function buildSspireArchitecture(mats: SspireMaterials): BuiltArchitectur
   const gym = createSspireFitGym(mats);
   gym.position.set(15.1, 0.03, -0.95);
   interiorsGroup.add(gym);
+  const gymBelts: THREE.Object3D[] = [];
+  const belt1 = gym.getObjectByName('gym-treadmill-belt-1');
+  const belt2 = gym.getObjectByName('gym-treadmill-belt-2');
+  if (belt1) gymBelts.push(belt1);
+  if (belt2) gymBelts.push(belt2);
+  const gymBikeFlywheel = gym.getObjectByName('gym-bike-flywheel') ?? null;
+  const gymCableBar = gym.getObjectByName('gym-cable-bar') ?? null;
+  const gymCableStacks: THREE.Object3D[] = [];
+  gym.traverse((obj) => {
+    if (obj.name === 'gym-cable-stack') gymCableStacks.push(obj);
+  });
 
   // J) Back-of-House: Storage, Staff Office, Restrooms
   const storageFix = createOfficeAndUtilityFixtures(mats, 'storage');
@@ -696,12 +733,81 @@ export function buildSspireArchitecture(mats: SspireMaterials): BuiltArchitectur
     interiorsGroup.add(planter);
   }
 
+  // L) Interactive Hinged Architectural Doors (open by default so corridors flow freely, press E to close/open)
+  const doorRigs: DoorRig[] = [];
+  const doorH = BUILDING_DIMENSIONS.doorHeight;
+  for (const d of getDoorSpecs()) {
+    const pivot = new THREE.Group();
+    pivot.position.set(d.hingeX, 0.03, d.hingeZ);
+    pivot.rotation.y = d.openAngle;
+
+    // Steel door stile frame + frosted acoustic glass leaf + vertical brushed handle
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(d.width, 0.08, 0.06), mats.exteriorMetalTrim);
+    frameTop.position.set(d.width / 2, doorH - 0.06, 0);
+    pivot.add(frameTop);
+
+    const frameBottom = new THREE.Mesh(new THREE.BoxGeometry(d.width, 0.14, 0.06), mats.exteriorMetalTrim);
+    frameBottom.position.set(d.width / 2, 0.07, 0);
+    pivot.add(frameBottom);
+
+    const stileHinge = new THREE.Mesh(new THREE.BoxGeometry(0.07, doorH - 0.04, 0.06), mats.exteriorMetalTrim);
+    stileHinge.position.set(0.035, doorH / 2, 0);
+    pivot.add(stileHinge);
+
+    const stileLatch = new THREE.Mesh(new THREE.BoxGeometry(0.07, doorH - 0.04, 0.06), mats.exteriorMetalTrim);
+    stileLatch.position.set(d.width - 0.035, doorH / 2, 0);
+    pivot.add(stileLatch);
+
+    const glassLeaf = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.max(0.4, d.width - 0.14), doorH - 0.24, 0.025),
+      mats.glassPartition
+    );
+    glassLeaf.position.set(d.width / 2, doorH / 2, 0);
+    pivot.add(glassLeaf);
+
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.42, 0.09), mats.stainlessSteel);
+    handle.position.set(d.width - 0.14, 1.05, 0);
+    pivot.add(handle);
+
+    cutawayWallsGroup.add(pivot);
+    doorRigs.push({
+      id: d.id,
+      pivot,
+      closedAngle: d.closedAngle,
+      openAngle: d.openAngle,
+      currentAngle: d.openAngle,
+      isOpen: true,
+    });
+  }
+
+  // M) Interactive Wall Light Switches
+  const switchRigs: LightSwitchRig[] = [];
+  for (const ls of getLightZoneSpecs()) {
+    const swGroup = new THREE.Group();
+    swGroup.position.set(ls.switchX, 1.25, ls.switchZ);
+    swGroup.rotation.y = ls.switchRy;
+    swGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.03), mats.darkSteel));
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.02), mats.ledCyan);
+    led.position.set(0, 0, 0.015);
+    swGroup.add(led);
+    cutawayWallsGroup.add(swGroup);
+    switchRigs.push({ id: ls.id, ledMesh: led });
+  }
+
   return {
     root,
     exteriorShellGroup,
     ceilingGroup,
+    interiorsGroup,
     zoneHitboxes,
     zoneHighlightMesh,
+    doorRigs,
+    switchRigs,
+    simWheels,
+    gymBelts,
+    gymBikeFlywheel,
+    gymCableBar,
+    gymCableStacks,
     dispose: () => {
       hitboxMat.dispose();
       zoneHighlightMat.dispose();
